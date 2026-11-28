@@ -21,6 +21,7 @@ def project(tmp_path):
     files = {
         'pyproject.toml': '[project]\nversion = "0.1.0"\n',
         'uv.lock': 'version = 1\n', 'setup.ps1': 'setup', 'start.ps1': 'start',
+        'startup-check.ps1': 'startup check',
         '初始化环境.cmd': 'setup.cmd', '启动工具.cmd': 'start.cmd',
         'frontend/package.json': '{}', 'frontend/package-lock.json': '{}',
         'frontend/index.html': '<html>source</html>', 'frontend/vite.config.ts': 'config',
@@ -83,7 +84,7 @@ def test_repeat_build_copy_timestamps_and_local_files_do_not_change_id(project, 
 @pytest.mark.parametrize('relative', [
     'backend/app.py', 'backend/new_module.py', 'vendor/MediaCrawler/libs/douyin.js',
     'vendor/MediaCrawler/media_platform/douyin/core.py', 'vendor/patches/manifest.json',
-    'uv.lock', 'setup.ps1', 'start.ps1', '启动工具.cmd', '初始化环境.cmd',
+    'uv.lock', 'setup.ps1', 'start.ps1', 'startup-check.ps1', '启动工具.cmd', '初始化环境.cmd',
     'frontend/package.json', 'frontend/package-lock.json', 'frontend/vite.config.ts',
     'frontend/src/main.tsx', 'frontend/src/image.png', 'frontend/dist/assets/main.js',
     'frontend/dist/assets/new.css',

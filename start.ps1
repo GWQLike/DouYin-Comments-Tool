@@ -11,18 +11,24 @@ try {
     $env:PYTHONUTF8 = '1'
     $env:PYTHONIOENCODING = 'utf-8'
     $baseUrl = 'http://127.0.0.1:8765'
-    $existingApp = $false
-    try {
-        $health = Invoke-RestMethod -Uri "$baseUrl/api/health" -TimeoutSec 2
-        $existingApp = ($health.status -eq 'ok' -and $health.app -eq 'douyin-comments')
+    $projectPython = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
+    if (-not (Test-Path -LiteralPath $projectPython)) {
+        throw '缺少项目 Python 环境。请先双击“初始化环境.cmd”。'
     }
-    catch {
-        $existingApp = $false
+    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'frontend\dist\index.html'))) {
+        throw '缺少前端构建文件。请先双击“初始化环境.cmd”。'
     }
-    if ($existingApp) {
+    $checkScript = Join-Path $PSScriptRoot 'startup-check.ps1'
+    . $checkScript
+    $expected = Get-ExpectedService -Python $projectPython
+    $health = Get-ServiceHealth -BaseUrl $baseUrl
+    if (Test-ServiceMatch -Health $health -Expected $expected) {
         Write-Host '工具已经运行，正在打开页面。请保留原来的服务窗口。'
         if (-not $NoBrowser) { Start-Process $baseUrl }
         exit 0
+    }
+    if ($null -ne $health) {
+        throw '端口 8765 上的服务与当前项目或构建不匹配，请使用对应项目的窗口，或正常退出原服务后再启动。'
     }
 
     $portInUse = $false
@@ -41,31 +47,9 @@ try {
         throw '端口 8765 已被其他程序占用，无法确认是本工具。请先关闭占用程序，再重试；脚本不会结束其他进程。'
     }
 
-    $projectPython = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
-    if (-not (Test-Path -LiteralPath $projectPython)) {
-        throw '缺少项目 Python 环境。请先双击“初始化环境.cmd”。'
-    }
-    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'frontend\dist\index.html'))) {
-        throw '缺少前端构建文件。请先双击“初始化环境.cmd”。'
-    }
-
     # Only this short-lived helper runs hidden. The server keeps this console.
-    $helperSource = @'
-$ErrorActionPreference = 'SilentlyContinue'
-for ($attempt = 0; $attempt -lt 60; $attempt++) {
-    try {
-        $health = Invoke-RestMethod -Uri 'http://127.0.0.1:8765/api/health' -TimeoutSec 1 -ErrorAction Stop
-        if ($health.status -eq 'ok' -and $health.app -eq 'douyin-comments') {
-            Start-Process 'http://127.0.0.1:8765'
-            exit 0
-        }
-    }
-    catch { }
-    Start-Sleep -Seconds 1
-}
-exit 1
-'@
     if (-not $NoBrowser) {
+        $helperSource = New-BrowserHelperSource -CheckScript $checkScript -Expected $expected -BaseUrl $baseUrl
         $encodedHelper = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($helperSource))
         $browserHelper = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encodedHelper) -WindowStyle Hidden -PassThru
     }

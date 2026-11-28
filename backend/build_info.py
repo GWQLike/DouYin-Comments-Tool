@@ -17,7 +17,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 METADATA = 'frontend/dist/build-info.json'
 SCHEMA_VERSION = 1
 FIXED_INPUTS = (
-    'pyproject.toml', 'uv.lock', 'setup.ps1', 'start.ps1',
+    'pyproject.toml', 'uv.lock', 'setup.ps1', 'start.ps1', 'startup-check.ps1',
     '初始化环境.cmd', '启动工具.cmd',
     'frontend/package.json', 'frontend/package-lock.json',
     'frontend/index.html', 'frontend/vite.config.ts', 'frontend/tsconfig.json',
