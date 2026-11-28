@@ -85,7 +85,9 @@ def test_each_app_uses_its_creation_version_for_openapi(tmp_path, monkeypatch):
         with TestClient(app) as client:
             assert app.version == expected
             assert client.get('/openapi.json').json()['info']['version'] == expected
-            assert client.get('/api/health').json() == {'status': 'ok', 'app': 'douyin-comments'}
+            health = client.get('/api/health').json()
+            assert (health['status'], health['app']) == ('ok', 'douyin-comments')
+            assert health['app_version'] == expected
 
 
 @pytest.mark.parametrize('content', [None, '[project]\nversion = "invalid"'])

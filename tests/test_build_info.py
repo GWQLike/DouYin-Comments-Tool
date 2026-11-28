@@ -184,7 +184,9 @@ def test_service_keeps_immutable_startup_snapshot_and_next_start_checks_disk(pro
         with pytest.raises(FrozenInstanceError):
             app.state.build_info.build_id = 'changed'
         (root / 'frontend/dist/assets/main.js').write_text('new bundle', encoding='utf-8')
-        assert client.get('/api/health').json() == {'status': 'ok', 'app': 'douyin-comments'}
+        health = client.get('/api/health').json()
+        assert (health['status'], health['app']) == ('ok', 'douyin-comments')
+        assert health['build_id'] == before.build_id
         assert app.state.build_info == before
         second = tmp_path / 'service2'
         with pytest.raises(build_info.BuildError, match='不一致'):

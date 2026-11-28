@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import uuid
 from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -26,6 +27,8 @@ from .runtime_control import ProcessLease, OwnershipError, owner_alive, POLL_SEC
 from .urls import parse_input
 from .version import read_app_version
 from .build_info import BuildError, read_build_info
+from .service_identity import HealthInfo, project_id
+from .upstream import ENGINE_VERSION, verify_patch
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -221,15 +224,21 @@ def create_app(data_dir=None, manager_factory=WorkerManager, *, build_loader=Non
     app_version = read_app_version()
     data_dir = Path(data_dir or os.environ.get('DOUYIN_DATA_DIR', ROOT / 'data')).resolve()
     db = manager = None
+    health_info = None
 
     @asynccontextmanager
     async def lifespan(app):
-        nonlocal db, manager
+        nonlocal db, manager, health_info
+        health_info = None
+        build_info = None
         if build_loader is not None:
             build_info = build_loader(ROOT)
             if build_info.app_version != app_version:
                 raise BuildError('应用版本在启动前发生变化，请正常重启工具。')
             app.state.build_info = build_info
+            # A lifespan may restart in the same process after files change.
+            verify_patch.cache_clear()
+            verify_patch()
         with ProcessLease(data_dir, 'service') as owner:
             owner.identify()
             # Old workers must release their OS lock before migrations or
@@ -248,8 +257,14 @@ def create_app(data_dir=None, manager_factory=WorkerManager, *, build_loader=Non
             try:
                 if hasattr(manager, 'start_monitor'):
                     manager.start_monitor(owner)
+                health_info = HealthInfo(
+                    app_version=app_version, build_id=build_info.build_id if build_info else None,
+                    engine_version=ENGINE_VERSION, project_id=project_id(ROOT, data_dir),
+                    instance_id=uuid.uuid4().hex,
+                )
                 yield
             finally:
+                health_info = None
                 if hasattr(manager, 'stop_monitor'):
                     manager.stop_monitor()
                 try:
@@ -293,8 +308,11 @@ def create_app(data_dir=None, manager_factory=WorkerManager, *, build_loader=Non
             raise HTTPException(404, '任务不存在或已删除') from None
 
     @app.get('/api/health')
-    def health():
-        return {'status':'ok','app':'douyin-comments'}
+    def health(response: Response) -> HealthInfo:
+        response.headers['Cache-Control'] = 'no-store'
+        if health_info is None:
+            raise HTTPException(503, '服务尚未就绪，请等待启动完成。', headers={'Cache-Control': 'no-store'})
+        return health_info
 
     @app.get('/api/session')
     def session():
