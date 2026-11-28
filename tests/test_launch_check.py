@@ -140,9 +140,9 @@ def test_start_script_reuses_only_matching_service_without_starting_server(tmp_p
     health_file.write_text(json.dumps(health), encoding='utf-8')
     marker = tmp_path / 'opened.txt'
     result = powershell(tmp_path, f"""
-function Invoke-RestMethod {{
-    [CmdletBinding()] param($Uri, $TimeoutSec, $MaximumRedirection)
-    return ,(Get-Content -LiteralPath {literal(health_file)} -Raw | ConvertFrom-Json)
+function Invoke-WebRequest {{
+    [CmdletBinding()] param($Uri, [switch]$UseBasicParsing, $TimeoutSec, $MaximumRedirection)
+    return [PSCustomObject]@{{ StatusCode = 200; Content = (Get-Content -LiteralPath {literal(health_file)} -Raw) }}
 }}
 function Start-Process {{ param($FilePath) Set-Content -LiteralPath {literal(marker)} -Value $FilePath -Encoding UTF8 }}
 . {literal(bundle / 'start.ps1')} {'-NoBrowser' if no_browser else ''}
@@ -153,7 +153,7 @@ exit $LASTEXITCODE
     if marker.exists():
         assert marker.read_text(encoding='utf-8-sig').strip() == 'http://127.0.0.1:8765'
     if change:
-        assert '不匹配' in result.stdout
+        assert ('其他程序' if change == 'app' else '版本或实例信息无效') in result.stdout
     else:
         assert '工具已经运行' in result.stdout
 
@@ -181,11 +181,11 @@ def test_generated_helper_uses_same_matcher_before_opening(tmp_path, kind):
 . {literal(check_script)}
 $fixtureData = Get-Content -LiteralPath {literal(data)} -Raw | ConvertFrom-Json
 $global:healthAttempts = 0
-function Invoke-RestMethod {{
-    [CmdletBinding()] param($Uri, $TimeoutSec, $MaximumRedirection)
+function Invoke-WebRequest {{
+    [CmdletBinding()] param($Uri, [switch]$UseBasicParsing, $TimeoutSec, $MaximumRedirection)
     $global:healthAttempts++
     if ('{kind}' -eq 'warming' -and $global:healthAttempts -lt 3) {{ throw 'not ready' }}
-    return ,$fixtureData.health
+    return [PSCustomObject]@{{ StatusCode = 200; Content = (ConvertTo-Json -InputObject $fixtureData.health -Compress -Depth 5) }}
 }}
 function Start-Sleep {{ param($Seconds) }}
 function Start-Process {{ param($FilePath) Set-Content -LiteralPath {literal(marker)} -Value $FilePath -Encoding UTF8 }}

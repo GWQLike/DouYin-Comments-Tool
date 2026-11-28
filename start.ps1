@@ -21,30 +21,20 @@ try {
     $checkScript = Join-Path $PSScriptRoot 'startup-check.ps1'
     . $checkScript
     $expected = Get-ExpectedService -Python $projectPython
-    $health = Get-ServiceHealth -BaseUrl $baseUrl
-    if (Test-ServiceMatch -Health $health -Expected $expected) {
+    $probe = Get-ServiceHealth -BaseUrl $baseUrl
+    $decision = Get-ServiceProbeDecision -Probe $probe -Expected $expected
+    if ($decision.Reusable) {
         Write-Host '工具已经运行，正在打开页面。请保留原来的服务窗口。'
         if (-not $NoBrowser) { Start-Process $baseUrl }
         exit 0
     }
-    if ($null -ne $health) {
-        throw '端口 8765 上的服务与当前项目或构建不匹配，请使用对应项目的窗口，或正常退出原服务后再启动。'
+    if ($decision.Code -notin @('request_failed', 'request_timeout')) {
+        throw $decision.Message
     }
 
-    $portInUse = $false
-    $portProbe = New-Object System.Net.Sockets.TcpClient
-    try {
-        $portProbe.Connect('127.0.0.1', 8765)
-        $portInUse = $true
-    }
-    catch {
-        $portInUse = $false
-    }
-    finally {
-        $portProbe.Dispose()
-    }
-    if ($portInUse) {
-        throw '端口 8765 已被其他程序占用，无法确认是本工具。请先关闭占用程序，再重试；脚本不会结束其他进程。'
+    $portState = Get-ServicePortState -Port ([uri]$baseUrl).Port
+    if ($portState -ne 'closed') {
+        throw ($decision.Message + ' 端口仍在使用或无法确认空闲，启动已停止。')
     }
 
     # Only this short-lived helper runs hidden. The server keeps this console.
