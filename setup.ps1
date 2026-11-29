@@ -1,4 +1,6 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿param([switch]$CheckOnly)
+
+$ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 try {
@@ -30,9 +32,24 @@ try {
     }
 
     Write-Host '检查 Python 3.12（不会自动安装 Python）...'
-    Invoke-Checked 'uv.exe' @('python', 'find', '--system', '3.12')
+    $savedErrorPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $systemPython = @(& uv.exe python find --system --no-project 3.12 2>$null)
+        $pythonFindExitCode = $LASTEXITCODE
+    }
+    finally { $ErrorActionPreference = $savedErrorPreference }
+    if ($pythonFindExitCode -ne 0 -or $systemPython.Count -ne 1 -or -not (Test-Path -LiteralPath $systemPython[0])) {
+        throw '未找到可用的 Python 3.12。请安装后重新打开初始化脚本；不会自动下载 Python。'
+    }
+    Write-Host '预检查 Python、Node.js、Chrome 和锁文件（不安装依赖）...'
+    Invoke-Checked $systemPython[0] @('-m', 'backend.setup_check')
+    if ($CheckOnly) {
+        Write-Host '预检查完成，未安装依赖或构建前端。' -ForegroundColor Green
+        exit 0
+    }
     Write-Host '安装已锁定的 Python 项目依赖...'
-    Invoke-Checked 'uv.exe' @('sync', '--frozen', '--python', '3.12', '--extra', 'dev')
+    Invoke-Checked 'uv.exe' @('sync', '--frozen', '--python', $systemPython[0], '--extra', 'dev')
 
     $projectPython = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
     Write-Host '读取应用版本...'

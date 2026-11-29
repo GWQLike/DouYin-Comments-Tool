@@ -7,6 +7,7 @@ import json
 
 from backend.upstream import module
 from backend.errors import PageFailure
+from backend.browser_paths import find_chrome
 
 
 class DedicatedBrowser:
@@ -19,11 +20,10 @@ class DedicatedBrowser:
 
     @staticmethod
     def chrome_path():
-        launcher = module('tools.browser_launcher').BrowserLauncher()
-        candidates = [Path(p) for p in launcher.detect_browser_paths() if Path(p).name.lower() in ('chrome.exe', 'google-chrome', 'chrome') or 'Google Chrome.app' in p]
-        if not candidates:
+        path = find_chrome()
+        if path is None:
             raise PageFailure('未找到 Google Chrome，请安装 Chrome 后重新打开登录窗口。')
-        return candidates[0]
+        return path
 
     def ensure(self):
         if self.is_alive():
